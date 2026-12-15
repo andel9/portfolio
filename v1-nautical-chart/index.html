@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>John Andel | AI Portfolio</title>
+<meta name="claude:search" content="A personal portfolio drawn as a nautical chart of a bay. Work tools sit as numbered channel buoys, side ventures as lighthouses, and personal projects along the shoreline; hovering a mark opens a card about that project. Looks like a printed sailing chart with buff land, shoal-blue water, soundings and a compass rose.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,500&family=Archivo:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme:light;
+    --water:#FBFBF6;
+    --shoal1:#E2EFF5;
+    --shoal2:#C6E0EE;
+    --land:#F1DFA2;
+    --ink:#18222E;
+    --soft:#5A6B7A;
+    --magenta:#A3136F;
+    --green:#2F7D4F;
+    --red:#C7362B;
+    --paper:#FFFEF9;
+    --serif:"Newsreader",Georgia,serif;
+    --sans:"Archivo",system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;min-width:0}
+  body{background:var(--water);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+  a{color:inherit}
+
+  #app{position:relative;width:100%;height:100vh;min-height:660px}
+
+  /* chart neatline: the alternating black and white latitude scale round the edge */
+  .neat{position:absolute;inset:0;z-index:30;pointer-events:none;border:9px solid transparent;
+    border-image:repeating-linear-gradient(90deg,var(--ink) 0 28px,var(--paper) 28px 56px) 9;
+    box-shadow:inset 0 0 0 1px var(--ink)}
+
+  .stage{position:absolute;inset:9px;z-index:2;overflow:hidden}
+  #chart{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* title cartouche, set on the land like a chart title */
+  .head{position:absolute;top:34px;left:40px;z-index:40;max-width:min(430px,34vw)}
+  .head h1{font-family:var(--serif);font-weight:600;font-size:clamp(2rem,3.4vw,3.2rem);line-height:1.02;letter-spacing:-.015em}
+  .head p{font-family:var(--serif);font-style:italic;font-size:clamp(1rem,1.25vw,1.2rem);line-height:1.3;margin-top:8px;color:var(--ink)}
+  .head .rule{display:block;width:64px;height:0;border-top:1.5px solid var(--ink);margin:14px 0 10px}
+  .head small{display:block;font-size:13px;color:var(--soft);line-height:1.45}
+
+  .nav-top-right{position:absolute;top:30px;right:34px;z-index:40;display:flex;align-items:center;gap:10px}
+  .nav-name{font-family:var(--serif);font-style:italic;font-size:17px;margin-right:4px}
+  .nav-icon-btn{width:40px;height:40px;background:var(--paper);border:1.5px solid var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;transition:background-color .15s,color .15s}
+  .nav-icon-btn:hover,.nav-icon-btn:focus-visible{background:var(--ink);color:var(--paper)}
+
+  /* svg chart pieces */
+  .grid line{stroke:var(--ink);stroke-width:.6;opacity:.14}
+  .grid text{font:italic 13px var(--serif);fill:var(--soft)}
+  .snd{font:italic 14px var(--serif);fill:#6F8494}
+  .zone{font:italic 500 30px var(--serif);fill:#7E95A6;letter-spacing:.08em}
+  .zone.land{fill:#9A8550}
+  .track{fill:none;stroke:var(--magenta);stroke-width:2;stroke-dasharray:2 7;stroke-linecap:round;opacity:.75;transition:opacity .3s}
+  .mk{cursor:default;outline:none;transition:opacity .3s}
+  .mk .lbl{font:italic 400 21px var(--serif);fill:var(--ink)}
+  .mk .num{font:500 13px var(--sans);fill:var(--soft)}
+  .mk .sym{transition:transform .3s cubic-bezier(.2,.8,.2,1);transform-box:fill-box;transform-origin:center}
+  .mk .hit{fill:transparent}
+  .mk:hover .sym,.mk:focus-visible .sym,.mk.hot .sym{transform:scale(1.45)}
+  .mk:hover .lbl,.mk:focus-visible .lbl,.mk.hot .lbl{font-weight:500;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
+  .mk:focus-visible .ring{opacity:1}
+  .ring{fill:none;stroke:var(--magenta);stroke-width:2;opacity:0}
+  .stage.focused .mk:not(.hot){opacity:.35}
+  .stage.focused .track{opacity:.25}
+  .rose text{font:italic 13px var(--serif);fill:var(--magenta)}
+
+  #plane{opacity:0;transition:opacity .6s ease}
+  #plane.ready{opacity:1}
+
+  /* contact sits in the middle of the compass rose */
+  .hub{position:absolute;width:0;height:0;z-index:50;outline:none}
+  .hub::before{content:"";position:absolute;left:-118px;top:-34px;width:236px;height:68px;z-index:1}
+  .hub-core{position:absolute;left:0;top:0;width:70px;height:70px;border-radius:50%;transform:translate(-50%,-50%);
+    display:flex;align-items:center;justify-content:center;background:var(--paper);border:1.5px solid var(--magenta);z-index:3;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .hub-core .ini{font-family:var(--serif);font-weight:600;font-size:1.55rem;color:var(--magenta);transition:opacity .25s ease}
+  .hub-core::after{content:"";position:absolute;inset:0;background-image:url('assets/jma_headshot.png');background-size:cover;background-position:center;opacity:0;transition:opacity .35s ease}
+  .hub-actions{position:absolute;left:0;top:0;width:0;height:0;z-index:2}
+  .hub-btn{position:absolute;width:42px;height:42px;background:var(--paper);border:1.5px solid var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.6);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s ease,background-color .15s,color .15s}
+  .hub:hover .hub-core,.hub:focus-within .hub-core{transform:translate(-50%,-50%) scale(1.12)}
+  .hub:hover .ini,.hub:focus-within .ini{opacity:0}
+  .hub:hover .hub-core::after,.hub:focus-within .hub-core::after{opacity:1}
+  .hub:hover .hub-btn,.hub:focus-within .hub-btn{opacity:1;pointer-events:auto}
+  .hub:hover .btn-mail,.hub:focus-within .btn-mail{transform:translate(-96px,-50%) scale(1)}
+  .hub:hover .btn-link,.hub:focus-within .btn-link{transform:translate(54px,-50%) scale(1)}
+  .hub-btn:hover,.hub-btn:focus-visible{background:var(--ink);color:var(--paper)}
+
+  /* project card, set like a chart note */
+  .card{position:absolute;left:0;top:0;width:340px;max-width:calc(100vw - 30px);z-index:60;
+    background:var(--paper);border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:-6px;padding:22px 24px 20px;
+    box-shadow:0 18px 40px -18px rgba(24,34,46,.35);
+    opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+  .card.show{opacity:1;transform:none;pointer-events:auto}
+  .card.islink{cursor:pointer}
+  .c-top{display:flex;align-items:center;gap:9px;margin-bottom:8px;font-size:13px;color:var(--soft)}
+  .c-top .chip{width:12px;height:12px;flex:none}
+  .c-top .seq{margin-left:auto;font-family:var(--serif);font-style:italic}
+  .c-title{font-family:var(--serif);font-weight:600;font-size:1.65rem;line-height:1.05;letter-spacing:-.01em;margin-bottom:10px}
+  .c-blurb{font-size:.95rem;line-height:1.55;margin-bottom:14px}
+  .c-links{display:flex;flex-wrap:wrap;gap:6px 16px;margin:-4px 0 14px;font-size:14px}
+  .c-links:empty{display:none}
+  .c-links a{color:var(--magenta);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+  .c-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid rgba(24,34,46,.18);padding-top:11px}
+  .c-meta{display:flex;align-items:baseline;gap:4px 6px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
+  .c-tag+.c-tag::before{content:"· ";}
+  .c-stack{font-family:var(--serif);font-style:italic}
+  .open-btn{font-weight:600;font-size:14px;color:var(--paper);background:var(--ink);border-radius:999px;padding:8px 16px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;transition:background-color .15s}
+  .open-btn:hover{background:var(--magenta)}
+  .open-btn.dead{display:none}
+
+  /* video modal */
+  .vmodal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:26px;opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s ease}
+  .vmodal.open{opacity:1;visibility:visible}
+  .vmodal-backdrop{position:absolute;inset:0;background:rgba(24,34,46,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .vmodal-card{position:relative;z-index:1;width:min(880px,94vw);background:var(--paper);border:1.5px solid var(--ink);padding:16px;transform:translateY(10px);opacity:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s ease}
+  .vmodal.open .vmodal-card{transform:none;opacity:1}
+  .vmodal-bar{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:2px 4px}
+  .vmodal-dot{width:12px;height:12px;flex:none}
+  .vmodal-title{font-family:var(--serif);font-weight:600;font-size:1.2rem;line-height:1.1}
+  .vmodal-close{margin-left:auto;width:40px;height:40px;flex:none;background:var(--paper);border:1.5px solid var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);cursor:pointer}
+  .vmodal-close:hover{background:var(--ink);color:var(--paper)}
+  .vmodal-stage{position:relative;border:1px solid var(--ink);overflow:hidden;background:#0d1218;aspect-ratio:16/9}
+  .vmodal-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+
+  /* mobile: the chart becomes a pilot's list, grouped by water */
+  .list{display:none;flex-direction:column;padding:0 18px 36px}
+  .list h2{font-family:var(--serif);font-style:italic;font-weight:500;font-size:1.35rem;color:var(--soft);margin:28px 0 4px;padding-bottom:6px;border-bottom:1.5px solid var(--ink)}
+  .lcard{display:block;text-decoration:none;color:inherit;padding:16px 0;border-bottom:1px solid rgba(24,34,46,.18)}
+  .lcard[data-vid]{cursor:pointer}
+  .lcard .lt{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .lcard .lt svg{flex:none}
+  .lcard h3{font-family:var(--serif);font-weight:600;font-size:1.35rem;line-height:1.15}
+  .lcard .ls{margin-left:auto;font-size:13px;color:var(--soft);white-space:nowrap}
+  .lcard p{font-size:.95rem;line-height:1.5;margin:4px 0 8px}
+  .lcard .lf{display:flex;gap:4px 6px;flex-wrap:wrap;align-items:baseline;font-size:13px;color:var(--soft)}
+  .lexplore{margin-left:auto;font-weight:600;font-size:13px;color:var(--paper);background:var(--ink);border-radius:999px;padding:5px 12px}
+
+  @media(max-width:880px){
+    body{overflow:auto;background:var(--water)}
+    #app{height:auto;min-height:0}
+    .stage,.nav-top-right,.neat{display:none}
+    .head{position:static;max-width:none;padding:30px 18px 6px;background:var(--land);border-bottom:1.5px solid var(--ink)}
+    .head h1{font-size:2.4rem}
+    .list{display:flex}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    #plane{opacity:1}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="stage" id="stage">
+    <div id="plane">
+      <svg id="chart" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="false" role="group" aria-label="Chart of projects">
+        <rect width="1600" height="1000" fill="var(--water)"/>
+        <g id="grid" class="grid"></g>
+        <g id="shoals"></g>
+        <g id="soundings"></g>
+        <g id="zones"></g>
+        <path id="track" class="track"/>
+        <g id="rose" class="rose"></g>
+        <g id="marks"></g>
+      </svg>
+      <div class="hub" id="hub" tabindex="0" aria-label="Contact John Andel">
+        <div class="hub-actions">
+          <a href="mailto:john@johnandel.com" class="hub-btn btn-mail" title="Email Me" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+          </a>
+          <a href="https://www.linkedin.com/in/johnandel" class="hub-btn btn-link" title="LinkedIn" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg>
+          </a>
+        </div>
+        <span class="hub-core"><span class="ini" id="ini"></span></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="neat"></div>
+
+  <div class="head">
+    <h1 id="headline"></h1>
+    <p id="subline"></p>
+    <span class="rule"></span>
+    <small id="note"></small>
+  </div>
+
+  <div class="nav-top-right">
+    <span class="nav-name">John Andel</span>
+    <a href="mailto:john@johnandel.com" class="nav-icon-btn" title="Email Me" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+    </a>
+    <a href="https://www.linkedin.com/in/johnandel" class="nav-icon-btn" title="LinkedIn" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg>
+    </a>
+  </div>
+
+  <div class="card" id="card">
+    <div class="c-top" id="c-top"><span class="chip" id="c-chip"></span><span id="c-status"></span><span class="seq" id="c-seq"></span></div>
+    <div class="c-title" id="c-title"></div>
+    <div class="c-blurb" id="c-blurb"></div>
+    <div class="c-links" id="c-links"></div>
+    <div class="c-foot"><div class="c-meta" id="c-meta"></div><a class="open-btn" id="c-open" target="_blank" rel="noopener">Explore &rarr;</a></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="vmodal" id="vmodal" role="dialog" aria-modal="true" aria-label="Project video" aria-hidden="true">
+    <div class="vmodal-backdrop" id="vmodal-backdrop"></div>
+    <div class="vmodal-card" id="vmodal-card">
+      <div class="vmodal-bar">
+        <span class="vmodal-dot" id="vmodal-dot"></span>
+        <span class="vmodal-title" id="vmodal-title"></span>
+        <button class="vmodal-close" id="vmodal-close" type="button" aria-label="Close video">
+          <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="vmodal-stage">
+        <video id="vmodal-video" playsinline controls preload="metadata"></video>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================================
+   YOUR PROJECTS LIVE IN THE LIST BELOW.
+     SET A LINK    -> change the "url:" line for that project.
+     ADD A PROJECT -> copy a { } block, paste it, edit. Give it a "zone"
+                      ("work" | "venture" | "shore") and an "at":[x,y] spot on the
+                      1600 x 1000 chart, or leave "at" out and it is placed for you.
+   FIELDS: title, url ("#" = pending), blurb, tags[], stack ("" hides it),
+           links [{label,url}, ...] (optional; rendered as hyperlinks under the blurb),
+           status ("live" | "prototype" | "internal" | "concept" ...),
+           video ("assets/clip.mp4" -> Explore opens a video modal instead of a link)
+   NOTE:   if a project has BOTH a url and a video, the video wins for Explore.
+   ========================================================================== */
+
+const SITE = {
+  name:     "John Andel",
+  initials: "JA",
+  headline: "John Andel",
+  subline:  "A working portfolio of agents, tools, and side projects.",
+  note:     "Day job tools mark the channel. Ventures are the lights. Everything else is along the shore.",
+  links: [
+    { label:"Email",    url:"mailto:john@johnandel.com" },
+    { label:"LinkedIn", url:"https://www.linkedin.com/in/johnandel" }
+  ]
+};
+
+const PROJECTS = [
+  { title:"Compass",           zone:"work", at:[700,190], url:"#", blurb:"The pre-sales operating platform the Indico Solution Consulting team and several other departments run on. A dozen-plus apps covering workflow management, discovery prep, prompt libraries, RFP response, and demo assets. Built mainly with Claude Code.", tags:["Platform","Agents","Automation"], stack:"Flask · GraphQL · LLM API", status:"internal" },
+  { title:"RFP Propel",        zone:"work", at:[930,262], url:"#", blurb:"Automates RFP responses and keeps a living Q&A library current. Ask a question in Slack and get an answer back with a feedback loop. Cut first-draft turnaround from more than a week to a few hours across 20+ RFPs.", tags:["RAG","Slack"], stack:"Flask · LLM API", status:"live" },
+  { title:"Prompt Gallery",    zone:"work", at:[690,345], url:"#", video:"assets/prompt-gallery.mp4", blurb:"Versioned library for prompts and field definitions with collections, search, and bulk import and export. Reuse what works and track what changed.", tags:["LLM","DevTools"], stack:"Flask", status:"live" },
+  { title:"Agent Studio",      zone:"work", at:[945,420], url:"#", blurb:"Build, configure, and publish extraction agents straight to production clusters. Turns a multi step deployment into a few clicks.", tags:["Agents","Automation"], stack:"Flask · GraphQL", status:"internal" },
+  { title:"Insights Dashboard", zone:"work", at:[700,505], url:"#", blurb:"Analytics dashboard on top of Indico Insights. Pulls extraction results across submissions at full depth, with field-level confidence and the agent's rationale for each answer, so the team can see how a workflow is actually performing instead of sampling by hand.", tags:["Analytics","Dashboards"], stack:"Flask · GraphQL", status:"internal" },
+  { title:"POC Judge",         zone:"work", at:[960,585], url:"#", blurb:"Grades POC outputs against gold-standard answer keys and runs gap analysis on the misses. Turns a pile of extraction results into a scorecard the customer and the team can agree on.", tags:["Evals","Agents"], stack:"Flask · LLM API", status:"internal" },
+  { title:"Injector",          zone:"work", at:[715,670], url:"#", blurb:"Pushes documents into Indico workflows in bulk, so a POC or demo can be loaded with a full set of submissions in one pass instead of one upload at a time.", tags:["Automation","DevTools"], stack:"Flask · Indico API", status:"internal" },
+  { title:"The Insurance Almanac", zone:"work", at:[960,750], url:"https://learn.indicocompass.com", blurb:"A 45-chapter learning platform on insurance verticals, written from a working practitioner point of view.", tags:["Content","LLM"], stack:"HTML · LLM", status:"live" },
+  { title:"Command Center",    zone:"work", at:[735,840], url:"#", blurb:"The first thing I see each morning. Reads my meeting notes and calendar, tells me what actually matters today, and opens with a reminder to be glad I'm alive to do any of it.", tags:["Dashboards","Agents"], stack:"Claude Code · MCP", status:"prototype" },
+  { title:"Taylor",            zone:"venture", at:[1110,430], url:"https://meetyourtaylor.com", blurb:"Paste a link to a job posting. Taylor reads it, measures it against your background and experience, and writes a cover letter and resume tailored to that specific role, in your own voice rather than a template's. Built for the part of the job hunt everyone puts off.", links:[{label:"meetyourtaylor.com",url:"https://meetyourtaylor.com"}], tags:["Careers","Agents","Writing"], stack:"", status:"venture" },
+  { title:"Learning to Sail",  zone:"shore", at:[450,305], url:"#", blurb:"Bought a 1970s Ericson 29 without knowing how to sail, so I built the course I needed: a plain-language primer, a structured lesson track covering everything safety-critical, and realistic situational role-play where the wind shifts, the engine quits, or someone goes over the side and you have to decide what to do next. Meanwhile the boat itself is getting new batteries, a solar charger, and registration paperwork before the sails get much use.", tags:["Sailing","Coaching","Boats"], stack:"Claude Code", status:"learning" },
+  { title:"Providence Parks Guide", zone:"shore", at:[400,398], url:"#", blurb:"An interactive map and history guide to the Providence park system. Every park with its story, what to look for when you visit, and how the system came to be.", tags:["Maps","History","Parks"], stack:"", status:"personal" },
+  { title:"Guitar & Ukulele Coach", zone:"shore", at:[425,492], url:"#", blurb:"A practice coach for guitar and ukulele. Pick a song or a skill, and it builds a session around chords, strumming, and the transitions that are actually giving you trouble, then tracks where you left off.", tags:["Music","Coaching"], stack:"", status:"personal" },
+  { title:"Fart 2 Table",      zone:"venture", at:[1100,615], url:"https://fart2table.com", blurb:"An online shop for novelty gag gifts, for the person who already has everything except a sense of restraint. Farm to table for people who would rather laugh. Proof that not every side project has to be serious.", links:[{label:"fart2table.com",url:"https://fart2table.com"}], tags:["E-commerce","Retail","Gag Gifts"], stack:"", status:"venture" },
+  { title:"Keto Meal Planner", zone:"shore", at:[470,585], url:"#", blurb:"A low-carb and keto meal planner that builds a week of meals around what you like and what is in the kitchen, keeps the carbs where they need to be, and turns the plan into a grocery list.", tags:["Food","Planning"], stack:"", status:"personal" },
+  { title:"Fitness Coach",     zone:"shore", at:[430,680], url:"#", blurb:"A mobile workout coach. Tell it what you are after in the gym that day and it builds a session around your goal and the equipment you have on hand. Tracks workout history.", tags:["Fitness","Mobile"], stack:"", status:"personal" },
+  { title:"Hobby Sites & Communities", zone:"shore", at:[470,775], url:"#", blurb:"Websites and communities I have built and run for the things I do off the clock: Surf to Sky, Paddle Board RI, and Fierce Fitness. Surfing, paddleboarding, and the gym, and the people who keep showing up for them.", links:[{label:"surf2sky.com",url:"https://surf2sky.com"},{label:"paddleboardri.com",url:"https://paddleboardri.com"},{label:"fiercefitnessri.com",url:"http://fiercefitnessri.com"}], tags:["Surfing","Paddleboarding","Fitness","Community"], stack:"", status:"hobby" },
+  { title:"Budget Tracker",    zone:"shore", at:[440,875], url:"", blurb:"A personal budgeting app for tracking income, spending, and where the money actually goes over time.", tags:["Finance","Budgeting"], stack:"", status:"live" },
+  { title:"TACK",              zone:"venture", at:[1130,255], url:"#", blurb:"A health and wellness accountability coach for iOS, live in the App Store. Set the goal, get a workout program and a guide to follow it, and have something checking in on whether you actually showed up. Named for the sailing move: a small change of direction that gets you where you were trying to go.", tags:["Health","Fitness","Coaching","iOS"], stack:"iOS", status:"live" }
+];
+
+/* ============================================================================
+   ENGINE
+   ========================================================================== */
+(function(){
+  const SVGNS="http://www.w3.org/2000/svg";
+  const RM=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $=function(id){return document.getElementById(id);};
+  const esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});};
+  const statusLabel=function(s){return ({live:"Live",prototype:"Prototype",internal:"Internal tool",concept:"Concept",learning:"Learning",making:"In progress",hobby:"Off the clock",personal:"Personal app",venture:"Side venture"})[s]||"System";};
+  const isLink=function(p){return false;};
+  const linksHTML=function(p){return (p.links||[]).map(function(l){return '<a href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.label)+' &nearr;</a>';}).join("");};
+  const hasVideo=function(p){return false;};
+  const isExplorable=function(p){return hasVideo(p)||isLink(p);};
+  const N=PROJECTS.length;
+  const ZONES={work:"Day Job Channel",venture:"Venture Lights",shore:"Off-the-Clock Shore"};
+
+  // chart identity per project: channel buoys alternate green can / red nun with numbers, ventures are lights, shore marks are position fixes
+  let wk=0;
+  PROJECTS.forEach(function(p,i){
+    p.zone=p.zone||"shore";
+    if(p.zone==="work"){ wk++; p._kind=(wk%2)?"can":"nun"; p._num=String(wk); }
+    else p._kind=p.zone==="venture"?"light":"fix";
+    if(!p.at) p.at=[300+((i*137)%900),180+((i*89)%700)];
+  });
+  const colorOf=function(i){const k=PROJECTS[i]._kind;return k==="can"?"#2F7D4F":k==="nun"?"#C7362B":k==="light"?"#A3136F":"#18222E";};
+  const symSVG=function(kind,size){
+    const s=size||1;
+    if(kind==="can") return '<rect x="'+(-8*s)+'" y="'+(-8*s)+'" width="'+(16*s)+'" height="'+(16*s)+'" fill="#2F7D4F" stroke="#18222E" stroke-width="1.5"/>';
+    if(kind==="nun") return '<path d="M0 '+(-11*s)+' L'+(10*s)+' '+(8*s)+' L'+(-10*s)+' '+(8*s)+' Z" fill="#C7362B" stroke="#18222E" stroke-width="1.5"/>';
+    if(kind==="light") return '<path d="M0 0 C'+(6*s)+' '+(-6*s)+' '+(10*s)+' '+(-20*s)+' '+(4*s)+' '+(-26*s)+' C'+(-2*s)+' '+(-30*s)+' '+(-6*s)+' '+(-20*s)+' 0 0 Z" fill="#A3136F" opacity=".85"/><circle r="'+(5*s)+'" fill="#18222E"/>';
+    return '<circle r="'+(8*s)+'" fill="#FFFEF9" stroke="#18222E" stroke-width="1.5"/><circle r="'+(2.2*s)+'" fill="#18222E"/>';
+  };
+
+  $("headline").textContent=SITE.headline;
+  $("subline").textContent=SITE.subline;
+  $("note").textContent=SITE.note;
+  $("ini").textContent=SITE.initials;
+
+  const stage=$("stage"), svg=$("chart"), plane=$("plane"), card=$("card"), hub=$("hub");
+
+  // ---- land and shoal water ----
+  const LAND=[
+    "M0 0 H610 C600 120 470 190 370 250 S250 380 320 470 S280 620 350 720 S300 880 360 1000 H0 Z",
+    "M1600 1000 H1290 C1270 930 1330 880 1310 800 S1360 700 1420 690 S1500 610 1600 600 Z"
+  ];
+  $("shoals").innerHTML=LAND.map(function(d){return '<path d="'+d+'" fill="none" stroke="var(--shoal1)" stroke-width="230" stroke-linejoin="round"/>';}).join("")
+    +LAND.map(function(d){return '<path d="'+d+'" fill="none" stroke="var(--shoal2)" stroke-width="110" stroke-linejoin="round"/>';}).join("")
+    +LAND.map(function(d){return '<path d="'+d+'" fill="none" stroke="#9EC6DC" stroke-width="40" stroke-linejoin="round" stroke-dasharray="3 6" opacity=".7"/>';}).join("")
+    +LAND.map(function(d){return '<path class="landpath" d="'+d+'" fill="var(--land)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>';}).join("");
+
+  // ---- graticule ----
+  (function(){
+    let g="";
+    for(let x=200;x<1600;x+=200) g+='<line x1="'+x+'" y1="0" x2="'+x+'" y2="1000"/>';
+    for(let y=200;y<1000;y+=200) g+='<line x1="0" y1="'+y+'" x2="1600" y2="'+y+'"/>';
+    const lat=["41°50′","41°45′","41°40′","41°35′"], lon=["71°30′","71°25′","71°20′","71°15′","71°10′","71°05′","71°00′"];
+    lat.forEach(function(t,k){g+='<text x="1580" y="'+(196+k*200)+'" text-anchor="end">'+t+'</text>';});
+    lon.forEach(function(t,k){g+='<text x="'+(206+k*200)+'" y="988">'+t+'</text>';});
+    $("grid").innerHTML=g;
+  })();
+
+  // ---- compass rose ----
+  const ROSE={x:1325,y:470,r:104};
+  (function(){
+    const R=ROSE; let g='<g transform="translate('+R.x+' '+R.y+')">';
+    g+='<circle r="'+R.r+'" fill="none" stroke="var(--magenta)" stroke-width="1.4"/>';
+    g+='<circle r="'+(R.r-14)+'" fill="none" stroke="var(--magenta)" stroke-width=".8"/>';
+    g+='<circle r="'+(R.r-48)+'" fill="none" stroke="var(--magenta)" stroke-width=".8" stroke-dasharray="2 4"/>';
+    for(let d=0;d<360;d+=5){
+      const a=(d-90)*Math.PI/180, l=d%30===0?14:d%10===0?9:5;
+      g+='<line x1="'+((R.r)*Math.cos(a)).toFixed(1)+'" y1="'+((R.r)*Math.sin(a)).toFixed(1)+'" x2="'+((R.r-l)*Math.cos(a)).toFixed(1)+'" y2="'+((R.r-l)*Math.sin(a)).toFixed(1)+'" stroke="var(--magenta)" stroke-width="1"/>';
+      if(d%30===0){ const tr=R.r+16; g+='<text x="'+(tr*Math.cos(a)).toFixed(1)+'" y="'+(tr*Math.sin(a)+4).toFixed(1)+'" text-anchor="middle">'+(d===0?"":String(d).padStart(3,"0"))+'</text>'; }
+    }
+    g+='<path d="M0 '+(-R.r+16)+' L9 -40 L0 -46 L-9 -40 Z" fill="var(--magenta)"/>';
+    g+='<path d="M0 '+(-R.r-6)+' l6 12 h-12 z" fill="var(--magenta)"/>';
+    g+='<text x="0" y="'+(R.r-26)+'" text-anchor="middle">var 14°W</text>';
+    g+='</g>';
+    $("rose").innerHTML=g;
+  })();
+
+  // ---- zone names, set like water and land names on a chart ----
+  $("zones").innerHTML=
+    '<text class="zone" x="820" y="120" text-anchor="middle">'+ZONES.work+'</text>'+
+    '<text class="zone" x="1190" y="165" text-anchor="middle" font-size="26">'+ZONES.venture+'</text>'+
+    '<text class="zone land" transform="translate(215 640) rotate(-80)" text-anchor="middle">'+ZONES.shore+'</text>';
+
+  // ---- marks ----
+  const markEls=[];
+  const marksG=$("marks");
+  PROJECTS.forEach(function(p,i){
+    const g=document.createElementNS(SVGNS,"g");
+    g.setAttribute("class","mk"+(isExplorable(p)?" islink":""));
+    g.setAttribute("transform","translate("+p.at[0]+" "+p.at[1]+")");
+    g.setAttribute("tabindex","0"); g.setAttribute("role","button"); g.setAttribute("aria-label",p.title+", "+statusLabel(p.status));
+    let inner='<circle class="ring" r="22"/>'+'<g class="sym">'+symSVG(p._kind)+'</g>';
+    inner+='<text class="lbl" x="22" y="7"></text>';
+    if(p._num) inner+='<text class="num" x="22" y="27">'+(p._kind==="can"?"G":"R")+' "'+p._num+'"</text>';
+    if(p._kind==="light") inner+='<text class="num" x="22" y="27">Fl 4s</text>';
+    g.innerHTML=inner;
+    g.querySelector(".lbl").textContent=p.title;
+    marksG.appendChild(g); markEls.push(g);
+    g.addEventListener("mouseenter",function(){activate(i);});
+    g.addEventListener("mouseleave",function(){deactivate();});
+    g.addEventListener("focus",function(){activate(i);});
+    g.addEventListener("blur",function(){deactivate();});
+    g.addEventListener("keydown",function(e){
+      if(e.key==="Enter"||e.key===" "){ e.preventDefault(); activate(i); if(isExplorable(PROJECTS[i])) $("c-open").focus(); }
+    });
+  });
+  // generous hit area that also covers the label
+  markEls.forEach(function(g){
+    const bb=g.getBBox(); const r=document.createElementNS(SVGNS,"rect");
+    r.setAttribute("class","hit"); r.setAttribute("x",bb.x-6); r.setAttribute("y",bb.y-6); r.setAttribute("width",bb.width+12); r.setAttribute("height",bb.height+12);
+    g.insertBefore(r,g.firstChild);
+  });
+
+  // ---- the track: a course tacking down the channel, mark to mark ----
+  (function(){
+    const w=PROJECTS.filter(function(p){return p.zone==="work";});
+    if(!w.length) return;
+    let d="M "+w[0].at[0]+" "+w[0].at[1];
+    for(let k=1;k<w.length;k++) d+=" L "+w[k].at[0]+" "+w[k].at[1];
+    $("track").setAttribute("d",d);
+  })();
+
+  // ---- soundings: depths scattered through open water, deeper in the channel ----
+  (function(){
+    let seed=29; const rnd=function(){seed=(seed*16807)%2147483647;return seed/2147483647;};
+    const lands=Array.prototype.slice.call(svg.querySelectorAll(".landpath"));
+    const boxes=markEls.map(function(g){const b=g.getBBox(), t=g.transform.baseVal.consolidate().matrix;return {x:b.x+t.e-30,y:b.y+t.f-24,w:b.width+60,h:b.height+48};});
+    boxes.push({x:ROSE.x-ROSE.r-40,y:ROSE.y-ROSE.r-40,w:ROSE.r*2+80,h:ROSE.r*2+80});
+    boxes.push({x:0,y:0,w:640,h:260});      // title block
+    boxes.push({x:1490,y:0,w:110,h:1000});  // latitude labels
+    boxes.push({x:0,y:950,w:1600,h:50});    // longitude labels
+    boxes.push({x:1120,y:0,w:480,h:120});   // top right contact
+    boxes.push({x:650,y:85,w:340,h:50});    // zone label
+    boxes.push({x:1080,y:130,w:280,h:45});
+    let out="", tries=0, n=0; const placed=[];
+    while(n<70&&tries<1500){
+      tries++;
+      const x=40+rnd()*1520, y=40+rnd()*920;
+      if(boxes.some(function(b){return x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h;})) continue;
+      if(placed.some(function(q){return Math.hypot(q[0]-x,q[1]-y)<55;})) continue;
+      let onLand=false;
+      try{ const pt=svg.createSVGPoint(); pt.x=x; pt.y=y; onLand=lands.some(function(l){return l.isPointInFill(pt);}); }catch(_){}
+      if(onLand) continue;
+      const near=lands.some(function(l){try{const pt=svg.createSVGPoint();for(let a=0;a<8;a++){pt.x=x+Math.cos(a)*70;pt.y=y+Math.sin(a)*70;if(l.isPointInFill(pt))return true;}}catch(_){}return false;});
+      const chan=x>620&&x<1080;
+      const depth=near?1+Math.floor(rnd()*9):chan?28+Math.floor(rnd()*40):10+Math.floor(rnd()*22);
+      placed.push([x,y]);
+      out+='<text class="snd" x="'+x.toFixed(0)+'" y="'+y.toFixed(0)+'" text-anchor="middle">'+depth+'</text>';
+      n++;
+    }
+    $("soundings").innerHTML=out;
+  })();
+
+  function toStage(x,y){
+    const m=svg.getScreenCTM(); if(!m) return {x:0,y:0};
+    const sr=stage.getBoundingClientRect();
+    return {x:m.a*x+m.c*y+m.e-sr.left, y:m.b*x+m.d*y+m.f-sr.top};
+  }
+
+  function layout(){
+    const c=toStage(ROSE.x,ROSE.y);
+    hub.style.left=c.x+"px"; hub.style.top=c.y+"px";
+    if(hovered>=0) positionCard(hovered);
+  }
+
+  function fillCard(i){
+    const p=PROJECTS[i], vid=hasVideo(p), link=isLink(p), explore=vid||link, col=colorOf(i);
+    $("c-chip").innerHTML='<svg width="14" height="14" viewBox="-13 -13 26 26">'+symSVG(p._kind,.9)+'</svg>';
+    $("c-chip").style.width="14px"; $("c-chip").style.height="14px";
+    $("c-status").textContent=statusLabel(p.status);
+    $("c-seq").textContent=ZONES[p.zone]||"";
+    $("c-title").textContent=p.title;
+    $("c-blurb").textContent=p.blurb;
+    $("c-links").innerHTML=linksHTML(p);
+    $("c-meta").innerHTML=(p.tags||[]).map(function(t){return '<span class="c-tag">'+esc(t)+'</span>';}).join("")+(p.stack?' <span class="c-stack">'+esc(p.stack)+'</span>':"");
+    const btn=$("c-open"); card.classList.toggle("islink",explore);
+    if(explore){
+      btn.className="open-btn"; btn.style.background="";
+      if(vid){
+        btn.removeAttribute("href"); btn.setAttribute("role","button"); btn.tabIndex=0;
+        btn.innerHTML='Watch <span aria-hidden="true">&#9654;</span>';
+      }else{
+        btn.href=p.url; btn.removeAttribute("role"); btn.removeAttribute("tabindex");
+        btn.innerHTML='Explore <span aria-hidden="true">&rarr;</span>';
+      }
+    }else{
+      btn.className="open-btn dead"; btn.removeAttribute("href");
+      btn.removeAttribute("role"); btn.removeAttribute("tabindex"); btn.textContent="";
+    }
+    return col;
+  }
+
+  function positionCard(i){
+    const W=stage.clientWidth, H=stage.clientHeight, p=PROJECTS[i];
+    const pt=toStage(p.at[0],p.at[1]);
+    const cw=card.offsetWidth, ch=card.offsetHeight, gap=26;
+    // open toward the side with more room; marks on the left half open right of their label
+    const lblW=markEls[i].getBoundingClientRect().width;
+    let left=pt.x<W/2 ? pt.x+lblW+gap-10 : pt.x-gap-cw;
+    if(left+cw>W-16) left=pt.x-gap-cw;
+    let top=pt.y-ch/2;
+    left=Math.max(16,Math.min(left,W-cw-16));
+    top=Math.max(16,Math.min(top,H-ch-16));
+    card.style.left=(left+9)+"px"; card.style.top=(top+9)+"px";
+  }
+
+  let hovered=-1, hideTimer=null;
+  function activate(i){
+    clearTimeout(hideTimer); hovered=i;
+    stage.classList.add("focused");
+    markEls.forEach(function(n){n.classList.remove("hot");});
+    markEls[i].classList.add("hot");
+    fillCard(i); positionCard(i); card.classList.add("show");
+  }
+  function hideNow(){
+    hovered=-1; stage.classList.remove("focused");
+    markEls.forEach(function(n){n.classList.remove("hot");});
+    card.classList.remove("show");
+  }
+  function deactivate(){ hideTimer=setTimeout(hideNow,200); }
+
+  $("c-open").addEventListener("click",function(e){
+    if(hovered<0) return;
+    if(hasVideo(PROJECTS[hovered])){ e.preventDefault(); openVideo(hovered); }
+  });
+  $("c-open").addEventListener("keydown",function(e){
+    if((e.key==="Enter"||e.key===" ")&&hovered>=0&&hasVideo(PROJECTS[hovered])){ e.preventDefault(); openVideo(hovered); }
+  });
+  card.addEventListener("mouseenter",function(){ clearTimeout(hideTimer); });
+  card.addEventListener("mouseleave",hideNow);
+  card.addEventListener("focusin",function(){ clearTimeout(hideTimer); });
+  card.addEventListener("focusout",function(e){ if(!card.contains(e.relatedTarget)) deactivate(); });
+
+  // ---- mobile list, grouped by water ----
+  $("list").innerHTML=["work","venture","shore"].map(function(z){
+    const items=PROJECTS.map(function(p,i){return {p:p,i:i};}).filter(function(o){return o.p.zone===z;});
+    if(!items.length) return "";
+    return '<h2>'+esc(ZONES[z])+'</h2>'+items.map(function(o){
+      const p=o.p, i=o.i, vid=hasVideo(p), link=isLink(p), exp=vid||link;
+      const useAnchor=link&&!vid, tag=useAnchor?"a":"div";
+      const at=useAnchor?(' href="'+esc(p.url)+'" target="_blank" rel="noopener"'):"";
+      const vAttr=vid?(' data-vid="'+i+'"'):"";
+      const tg=(p.tags||[]).map(function(t){return '<span class="c-tag">'+esc(t)+'</span>';}).join("");
+      const pill=exp?'<span class="lexplore">'+(vid?'Watch &#9654;':'Explore &rarr;')+'</span>':'';
+      return '<'+tag+' class="lcard"'+at+vAttr+'><div class="lt"><svg width="22" height="22" viewBox="-13 -16 26 26">'+symSVG(p._kind,.9)+'</svg><h3>'+esc(p.title)+'</h3><span class="ls">'+statusLabel(p.status)+'</span></div>'
+        +'<p>'+esc(p.blurb)+'</p><div class="c-links">'+linksHTML(p)+'</div><div class="lf">'+tg+(p.stack?' <span class="c-stack">'+esc(p.stack)+'</span>':"")+pill+'</div></'+tag+'>';
+    }).join("");
+  }).join("");
+  $("list").addEventListener("click",function(e){
+    const c=e.target.closest(".lcard[data-vid]"); if(!c) return;
+    const idx=parseInt(c.getAttribute("data-vid"),10);
+    if(!isNaN(idx)) openVideo(idx);
+  });
+
+  /* ---- video modal ---- */
+  const vmodal=$("vmodal"), vvideo=$("vmodal-video"), vtitle=$("vmodal-title"),
+        vdot=$("vmodal-dot"), vclose=$("vmodal-close"), vbackdrop=$("vmodal-backdrop");
+  let lastFocus=null;
+  function openVideo(i){
+    const p=PROJECTS[i]; if(!hasVideo(p)) return;
+    lastFocus=document.activeElement;
+    vtitle.textContent=p.title;
+    vdot.innerHTML='<svg width="14" height="14" viewBox="-13 -13 26 26">'+symSVG(p._kind,.9)+'</svg>';
+    vvideo.setAttribute("src",p.video);
+    try{vvideo.currentTime=0;}catch(_){}
+    vmodal.classList.add("open"); vmodal.setAttribute("aria-hidden","false");
+    document.body.style.overflow="hidden";
+    const pr=vvideo.play(); if(pr&&pr.catch){pr.catch(function(){});}
+    setTimeout(function(){vclose.focus();},70);
+  }
+  function closeVideo(){
+    if(!vmodal.classList.contains("open")) return;
+    vmodal.classList.remove("open"); vmodal.setAttribute("aria-hidden","true");
+    try{vvideo.pause();}catch(_){}
+    vvideo.removeAttribute("src"); vvideo.load();
+    document.body.style.overflow="";
+    if(lastFocus&&lastFocus.focus){lastFocus.focus();}
+  }
+  vclose.addEventListener("click",closeVideo);
+  vbackdrop.addEventListener("click",closeVideo);
+  document.addEventListener("keydown",function(e){
+    if(!vmodal.classList.contains("open")) return;
+    if(e.key==="Escape"){ closeVideo(); return; }
+    if(e.key==="Tab"){
+      const f=[vclose,vvideo], first=f[0], last=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    }
+  });
+
+  function isDesktop(){return window.innerWidth>880;}
+  let rt=null;
+  window.addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(function(){if(isDesktop())layout();},80);});
+  if(window.ResizeObserver){ const stageRO=new ResizeObserver(function(){if(isDesktop())layout();}); stageRO.observe(stage); }
+  if(isDesktop()) layout();
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){if(isDesktop())layout();});}
+  setTimeout(function(){if(isDesktop())layout();},300);
+  requestAnimationFrame(function(){requestAnimationFrame(function(){plane.classList.add("ready");});});
+})();
+</script>
+</body>
+</html>
